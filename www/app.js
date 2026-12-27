@@ -114,7 +114,7 @@ let db = null;
 let route = 'dashboard';
 let saveTimer = null;
 let saving = Promise.resolve();
-const ui = { contractEdit:null, preUnit:null, fq:'', fst:'', fcur:'', lastReceipt:null, recovery:false };
+const ui = { contractEdit:null, preUnit:null, fq:'', fst:'', fcur:'', lastReceipt:null, recovery:false, auth:{mode:'choose', email:''} };
 
 function emptyDb(){
   return {
@@ -284,7 +284,9 @@ const tenantOf = c => c ? c.tenantName : '';
 
 /* ---------- العرض ---------- */
 function render(){
-  const nav = document.querySelectorAll('#nav a');
+  const nav = document.querySelectorAll('#nav a, #bottomNav a');
+  const bn = document.getElementById('bottomNav');
+  if(bn) bn.hidden = !session || ui.recovery || !isActive();
   if(ui.recovery){
     nav.forEach(a => a.classList.remove('active'));
     $('#title').textContent = 'كلمة مرور جديدة';
@@ -311,27 +313,49 @@ function render(){
 
 /* ----- الدخول وإنشاء الحساب ----- */
 function loginView(){
-  return `<div class="auth">
+  const m = ui.auth.mode;
+  const back = `<button type="button" class="btn ghost big-btn" data-act="authMode" data-id="choose">رجوع</button>`;
+  if(m === 'choose') return `<div class="auth">
+    <div class="card welcome">
+      <h2>مرحباً بك</h2>
+      <p class="muted">أدر عماراتك ووحداتك وعقودك ووصولاتك من هاتفك.</p>
+      <button class="btn big-btn" data-act="authMode" data-id="login">تسجيل الدخول</button>
+      <button class="btn ghost big-btn" data-act="authMode" data-id="signup">إنشاء حساب جديد</button>
+    </div></div>`;
+  if(m === 'login') return `<div class="auth">
     <div class="card">
       <h3>تسجيل الدخول</h3>
       <form data-form="login">
         <div><label>البريد الإلكتروني</label><input type="email" name="email" required autocomplete="email"></div>
         <div style="margin-top:10px"><label>كلمة المرور</label><input type="password" name="password" required autocomplete="current-password"></div>
-        <div class="toolbar" style="margin-top:12px"><button class="btn">دخول</button></div>
+        <div class="toolbar" style="margin-top:12px"><button class="btn big-btn">دخول</button></div>
       </form>
       ${forgotBlock()}
     </div>
+    ${back}</div>`;
+  if(m === 'signup') return `<div class="auth">
     <div class="card">
       <h3>حساب جديد</h3>
-      <p class="muted">كل حساب له بياناته المستقلة. تحصل على 30 يوماً مجاناً قبل بدء رسوم الاشتراك.</p>
+      <p class="muted">سنرسل رمز تأكيد من 6 أرقام إلى بريدك. تحصل بعده على 3 أيام مجانية.</p>
       <form data-form="register">
         <div><label>اسمك</label><input name="username" required></div>
         <div style="margin-top:10px"><label>البريد الإلكتروني</label><input type="email" name="email" required autocomplete="email"></div>
         <div style="margin-top:10px"><label>كلمة المرور (6 أحرف على الأقل)</label><input type="password" name="password" required minlength="6" autocomplete="new-password"></div>
-        <div class="toolbar" style="margin-top:12px"><button class="btn">إنشاء الحساب</button></div>
+        <div class="toolbar" style="margin-top:12px"><button class="btn big-btn">إرسال رمز التأكيد</button></div>
       </form>
     </div>
-  </div>`;
+    ${back}</div>`;
+  return `<div class="auth">
+    <div class="card">
+      <h3>أدخل رمز التأكيد</h3>
+      <p class="muted">أرسلنا رمزاً من 6 أرقام إلى <b dir="ltr">${esc(ui.auth.email)}</b>.</p>
+      <form data-form="verify">
+        <div><label>الرمز</label><input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" style="font-size:22px;letter-spacing:6px;text-align:center"></div>
+        <div class="toolbar" style="margin-top:12px"><button class="btn big-btn">تأكيد الحساب</button></div>
+      </form>
+      <div class="toolbar" style="margin-top:8px"><button type="button" class="btn ghost" data-act="resendCode">إعادة إرسال الرمز</button></div>
+    </div>
+    ${back}</div>`;
 }
 
 function forgotBlock(){
@@ -907,6 +931,10 @@ function vSettings(){
       <td>${used ? '<span class="muted">مستخدمة</span>' : `<button class="btn sm danger" data-act="delCurrency" data-id="${c.code}">حذف</button>`}</td></tr>`;
   }).join('');
   return `
+  <div class="card quick-links">
+    <a href="#/reminders">التذكيرات والواتساب</a>
+    <a href="#/about">عن التطبيق والشروط</a>
+  </div>
   <div class="card">
     <h3>الحساب</h3>
     <p>أنت مسجّل الدخول باسم: <b>${esc(session)}</b></p>
@@ -967,19 +995,22 @@ const forms = {
   async register(d){
     if(!d.username.trim()) return toast('أدخل اسمك'), false;
     if(d.password.length < 6) return toast('كلمة المرور 6 أحرف على الأقل'), false;
-    const { data, error } = await sb.auth.signUp({
-      email:d.email.trim(), password:d.password,
-      options:{ data:{ username:d.username.trim() } }
-    });
+    const email = d.email.trim();
+    const { data, error } = await sb.auth.signUp({email, password:d.password, options:{data:{username:d.username.trim()}}});
     if(error) return toast(translateAuthErr(error)), false;
-    if(!data.session){
-      toast('تم إنشاء الحساب، لكن يلزم تأكيد البريد أو تفعيله من المطور قبل الدخول');
-      return false;
-    }
+    if(data.session){ db = emptyDb(); await enterSession(data.user); save(); return false; }
+    ui.auth.email = email; ui.auth.mode = 'verify';
+    toast('أرسلنا رمز التأكيد إلى بريدك');
+    render();
+    return false;
+  },
+  async verify(d){
+    const { data, error } = await sb.auth.verifyOtp({email: ui.auth.email, token: d.code.trim(), type: 'signup'});
+    if(error) return toast(translateAuthErr(error)), false;
     db = emptyDb();
     await enterSession(data.user);
     save();
-    toast('تم إنشاء الحساب. لديك 30 يوماً مجاناً، ابدأ بإضافة عمارة');
+    toast('تم تفعيل حسابك. لديك 3 أيام مجانية');
     return false;
   },
   building(d){
@@ -1051,6 +1082,11 @@ const forms = {
 
 const actions = {
   go(id){ location.hash = id; },
+  authMode(mode){ ui.auth.mode = mode || 'choose'; },
+  async resendCode(){
+    const { error } = await sb.auth.resend({type:'signup', email: ui.auth.email});
+    toast(error ? translateAuthErr(error) : 'أعدنا إرسال الرمز');
+  },
   extendContract(id){
     const c = db.contracts.find(x => x.id === id);
     if(!c) return;
@@ -1192,7 +1228,7 @@ const actions = {
 };
 
 /* ---------- ربط الأحداث ---------- */
-const RENDER_ONLY = ['toggleText','go','closeModal','addBuilding','editBuilding','addUnit','newContract','cancelContract','printContract','printBlankContract','printContractDraft','printReceipt','exportCsv','exportBackup','copyReceipt','newContractFor','editContract','logout'];
+const RENDER_ONLY = ['toggleText','go','authMode','resendCode','closeModal','addBuilding','editBuilding','addUnit','newContract','cancelContract','printContract','printBlankContract','printContractDraft','printReceipt','exportCsv','exportBackup','copyReceipt','newContractFor','editContract','logout'];
 document.addEventListener('click', e => {
   if(e.target.id === 'modal'){ closeModal(); return; }
   const el = e.target.closest('[data-act]');

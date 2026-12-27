@@ -28,6 +28,8 @@ jobs:
 
       - name: Create Android project
         run: npx cap add android
+      - name: Set minimum Android version (7.0)
+        run: sed -i "s/minSdkVersion = .*/minSdkVersion = 24/" android/variables.gradle
 
       - name: Generate app icons and splash
         run: npx @capacitor/assets generate --android
