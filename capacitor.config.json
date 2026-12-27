@@ -1,0 +1,8 @@
+{
+  "appId": "com.ahmed.rentmanager",
+  "appName": "إدارة الإيجارات",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
