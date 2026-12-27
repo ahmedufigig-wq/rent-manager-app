@@ -416,7 +416,7 @@ function summaryTable(bid){
 
 
 function copyrightLine(){
-  return `<p class="muted" style="text-align:center;font-size:13px;margin:18px 0">© ${APP_INFO.year} ${esc(APP_INFO.owner)}. جميع الحقوق محفوظة. الإصدار ${esc(APP_INFO.version)}</p>`;
+  return `<p class="muted" style="text-align:center;font-size:13px;margin:18px 0">© ${APP_INFO.year} ${esc(APP_INFO.owner)}. جميع الحقوق محفوظة. الإصدار <span dir="ltr">${esc(APP_INFO.version)}</span></p>`;
 }
 function contactRow(label, value){
   return `<tr><th>${label}</th><td>${value ? esc(value) : '<span class="muted">لم يُضَف بعد</span>'}</td></tr>`;
