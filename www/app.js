@@ -356,8 +356,8 @@ function adminView(){
       <div class="row-actions" style="margin-top:10px">
         <button class="btn sm" data-act="adminSaveFee" data-id="${p.id}">حفظ الرسوم</button>
         <button class="btn sm ghost" data-act="adminExtend" data-id="${p.id}">تمديد شهر</button>
-        <button class="btn sm ghost" data-act="adminStatus" data-id="${p.id}" data-next="${next}">${p.status === 'suspended' ? 'تفعيل' : 'تعليق'}</button>
-        <button class="btn sm danger" data-act="adminDelete" data-id="${p.id}">${pending ? 'تأكيد الحذف' : 'حذف'}</button>
+        ${p.id === me.id ? '<span class="muted">حسابك</span>' : `<button class="btn sm ghost" data-act="adminStatus" data-id="${p.id}" data-next="${next}">${p.status === 'suspended' ? 'تفعيل' : 'تعليق'}</button>
+        <button class="btn sm danger" data-act="adminDelete" data-id="${p.id}">${pending ? 'تأكيد الحذف' : 'حذف'}</button>`}
       </div></div>`;
   }).join('');
   return `
@@ -390,6 +390,7 @@ const ADMIN_ACTIONS = {
     adminRpc('admin_set_status', {target:id, new_status:el.dataset.next}, 'تم تحديث حالة الحساب');
   },
   adminDelete(id){
+    if(id === me.id) return toast('لا يمكنك حذف حسابك');
     if(id === me.id) return toast('لا يمكن حذف حسابك');
     if(ui.admin.pendingDelete !== id){ ui.admin.pendingDelete = id; toast('اضغط تأكيد الحذف للمتابعة'); return; }
     ui.admin.pendingDelete = null;
