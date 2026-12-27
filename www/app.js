@@ -17,7 +17,7 @@ const STATUS = {
 };
 const TITLES = {
   dashboard:'لوحة التحكم', buildings:'العماير والوحدات', contracts:'العقود',
-  receipts:'الوصولات والمحاسبة', reminders:'التذكيرات والواتساب', settings:'الإعدادات والحساب', about:'عن التطبيق والشروط'
+  receipts:'الوصولات والمحاسبة', reminders:'التذكيرات والواتساب', settings:'الإعدادات والحساب', about:'عن التطبيق والشروط', admin:'لوحة المدير'
 };
 const DEFAULT_TERMS = [
   'يلتزم المستأجر بسداد الإيجار في بداية كل شهر.',
@@ -114,7 +114,7 @@ let db = null;
 let route = 'dashboard';
 let saveTimer = null;
 let saving = Promise.resolve();
-const ui = { contractEdit:null, preUnit:null, fq:'', fst:'', fcur:'', lastReceipt:null, recovery:false, auth:{mode:'choose', email:''} };
+const ui = { contractEdit:null, preUnit:null, fq:'', fst:'', fcur:'', lastReceipt:null, recovery:false, auth:{mode:'choose', email:''}, admin:{rows:null, loading:false, pendingDelete:null} };
 
 function emptyDb(){
   return {
@@ -306,10 +306,96 @@ function render(){
     $('#view').innerHTML = blockedView();
     return;
   }
+  const isAdm = isAdmin();
+  document.querySelectorAll('.admin-only').forEach(el => el.hidden = !isAdm);
+  if(route === 'admin' && !isAdm) route = 'dashboard';
+  if(route === 'admin' && !ui.admin.rows && !ui.admin.loading) loadAdminRows();
   nav.forEach(a => a.classList.toggle('active', a.dataset.r === route));
   $('#title').textContent = TITLES[route];
   $('#view').innerHTML = VIEWS[route]();
 }
+
+/* ----- لوحة المدير: تظهر فقط لحساب دوره مدير، والحماية الفعلية في قاعدة البيانات ----- */
+const isAdmin = () => !!me && me.role === 'admin';
+
+async function loadAdminRows(){
+  ui.admin.loading = true;
+  const { data, error } = await sb.from('profiles').select('*').order('created_at');
+  ui.admin.loading = false;
+  if(error){ toast(error.message); ui.admin.rows = []; }
+  else ui.admin.rows = data || [];
+  render();
+}
+
+async function adminRpc(name, args, okMsg){
+  const { error } = await sb.rpc(name, args);
+  if(error) return toast(error.message);
+  toast(okMsg);
+  ui.admin.rows = null;
+  await loadAdminRows();
+}
+
+function adminView(){
+  if(ui.admin.loading && !ui.admin.rows) return '<div class="card muted">جاري التحميل…</div>';
+  const rows = ui.admin.rows || [];
+  const today = todayStr();
+  const count = f => rows.filter(f).length;
+  const body = rows.map(p => {
+    const expired = !p.fee_paid_until || p.fee_paid_until < today;
+    const state = p.status === 'suspended' ? ['موقوف','late'] : expired ? ['منتهٍ','late'] : ['فعّال','paid'];
+    const next = p.status === 'suspended' ? 'active' : 'suspended';
+    const pending = ui.admin.pendingDelete === p.id;
+    return `<div class="card admin-acc">
+      <div class="admin-head"><b>${esc(p.username || '—')}</b><span class="badge b-${state[1]}">${state[0]}</span></div>
+      <div class="muted" dir="ltr" style="font-size:13px">${esc(p.email || '—')}</div>
+      <div class="form-grid" style="margin-top:8px">
+        <div><label>ينتهي الاشتراك</label><input type="date" name="paid" value="${esc(p.fee_paid_until || '')}"></div>
+        <div><label>الرسوم الشهرية</label><input type="number" name="monthly" min="0" step="any" value="${Number(p.fee_monthly) || 0}"></div>
+        <div><label>العملة</label><select name="cur">${CURRENCY_CODES.map(c => `<option ${p.fee_currency===c?'selected':''}>${c}</option>`).join('')}</select></div>
+      </div>
+      <div class="row-actions" style="margin-top:10px">
+        <button class="btn sm" data-act="adminSaveFee" data-id="${p.id}">حفظ الرسوم</button>
+        <button class="btn sm ghost" data-act="adminExtend" data-id="${p.id}">تمديد شهر</button>
+        <button class="btn sm ghost" data-act="adminStatus" data-id="${p.id}" data-next="${next}">${p.status === 'suspended' ? 'تفعيل' : 'تعليق'}</button>
+        <button class="btn sm danger" data-act="adminDelete" data-id="${p.id}">${pending ? 'تأكيد الحذف' : 'حذف'}</button>
+      </div></div>`;
+  }).join('');
+  return `
+    <div class="tiles">
+      <div class="card"><div class="muted">إجمالي الحسابات</div><div class="kpi-num">${rows.length}</div></div>
+      <div class="card"><div class="muted">فعّالة</div><div class="kpi-num ok">${count(p => p.status==='active' && p.fee_paid_until && p.fee_paid_until >= today)}</div></div>
+      <div class="card"><div class="muted">منتهية</div><div class="kpi-num txt-late">${count(p => !p.fee_paid_until || p.fee_paid_until < today)}</div></div>
+      <div class="card"><div class="muted">موقوفة</div><div class="kpi-num txt-late">${count(p => p.status==='suspended')}</div></div>
+    </div>
+    <div class="toolbar" style="margin:12px 0"><button class="btn ghost" data-act="adminReload">تحديث القائمة</button></div>
+    ${body || '<div class="card muted">لا توجد حسابات.</div>'}`;
+}
+
+const ADMIN_ACTIONS = {
+  adminReload(){ ui.admin.rows = null; loadAdminRows(); },
+  adminSaveFee(id, el){
+    const card = el.closest('.admin-acc');
+    const paid = card.querySelector('[name=paid]').value;
+    if(!paid) return toast('حدد تاريخ انتهاء الاشتراك');
+    adminRpc('admin_set_fee', {target:id, paid_until:paid, monthly:Number(card.querySelector('[name=monthly]').value)||0, currency:card.querySelector('[name=cur]').value}, 'تم حفظ الرسوم');
+  },
+  adminExtend(id){
+    const p = (ui.admin.rows || []).find(x => x.id === id);
+    if(!p) return;
+    const base = p.fee_paid_until && p.fee_paid_until > todayStr() ? p.fee_paid_until : todayStr();
+    adminRpc('admin_set_fee', {target:id, paid_until:addMonths(base, 1), monthly:p.fee_monthly, currency:p.fee_currency}, 'تم تمديد الاشتراك شهراً');
+  },
+  adminStatus(id, el){
+    if(id === me.id) return toast('لا يمكن تعليق حسابك');
+    adminRpc('admin_set_status', {target:id, new_status:el.dataset.next}, 'تم تحديث حالة الحساب');
+  },
+  adminDelete(id){
+    if(id === me.id) return toast('لا يمكن حذف حسابك');
+    if(ui.admin.pendingDelete !== id){ ui.admin.pendingDelete = id; toast('اضغط تأكيد الحذف للمتابعة'); return; }
+    ui.admin.pendingDelete = null;
+    adminRpc('admin_delete_user', {target:id}, 'تم حذف الحساب');
+  }
+};
 
 /* ----- الدخول وإنشاء الحساب ----- */
 function loginView(){
@@ -395,6 +481,7 @@ function feeNotice(){
 }
 
 const VIEWS = {
+  admin: () => adminView(),
   dashboard: () => vDashboard(),
   buildings: () => vBuildings(),
   contracts: () => ui.contractEdit ? contractFormView(ui.contractEdit) : vContracts(),
@@ -934,6 +1021,7 @@ function vSettings(){
   <div class="card quick-links">
     <a href="#/reminders">التذكيرات والواتساب</a>
     <a href="#/about">عن التطبيق والشروط</a>
+    ${isAdmin() ? '<a href="#/admin">لوحة المدير</a>' : ''}
   </div>
   <div class="card">
     <h3>الحساب</h3>
@@ -1081,6 +1169,7 @@ const forms = {
 };
 
 const actions = {
+  ...ADMIN_ACTIONS,
   go(id){ location.hash = id; },
   authMode(mode){ ui.auth.mode = mode || 'choose'; },
   async resendCode(){
@@ -1228,7 +1317,7 @@ const actions = {
 };
 
 /* ---------- ربط الأحداث ---------- */
-const RENDER_ONLY = ['toggleText','go','authMode','resendCode','closeModal','addBuilding','editBuilding','addUnit','newContract','cancelContract','printContract','printBlankContract','printContractDraft','printReceipt','exportCsv','exportBackup','copyReceipt','newContractFor','editContract','logout'];
+const RENDER_ONLY = ['adminReload','adminSaveFee','adminExtend','adminStatus','adminDelete','toggleText','go','authMode','resendCode','closeModal','addBuilding','editBuilding','addUnit','newContract','cancelContract','printContract','printBlankContract','printContractDraft','printReceipt','exportCsv','exportBackup','copyReceipt','newContractFor','editContract','logout'];
 document.addEventListener('click', e => {
   if(e.target.id === 'modal'){ closeModal(); return; }
   const el = e.target.closest('[data-act]');

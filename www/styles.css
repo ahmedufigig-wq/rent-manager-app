@@ -179,3 +179,10 @@ h1,h2,h3,h4{font-weight:700;letter-spacing:0;line-height:1.35}
 th{font-weight:600}
 td,th,.tile,.kpi,.money,.amount{font-variant-numeric:tabular-nums}
 [dir="ltr"]{unicode-bidi:isolate}
+
+/* ===== لوحة المدير داخل التطبيق ===== */
+.kpi-num{font-size:24px;font-weight:700}
+.admin-acc{margin-bottom:12px}
+.admin-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.row-actions{display:flex;flex-wrap:wrap;gap:6px}
+.btn.danger{background:#dc2626;color:#fff;border-color:#dc2626}
