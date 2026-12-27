@@ -1,5 +1,5 @@
 :root{
-  --bg:#f4f6fb; --card:#fff; --ink:#1d2433; --muted:#6b7385; --brand:#1f6feb;
+  --bg:#f4f6fb; --card:#fff; --ink:#1d2433; --muted:#6b7385; --brand:#0F766E;
   --paid:#16a34a; --near:#d97706; --late:#dc2626; --vacant:#94a3b8; --line:#e5e9f2;
 }
 *{box-sizing:border-box}
@@ -7,10 +7,11 @@ body{margin:0;font-family:Tahoma,"Segoe UI",system-ui,sans-serif;background:var(
 code{background:#f3f4f6;padding:1px 5px;border-radius:6px;direction:ltr}
 
 #app{display:grid;grid-template-columns:230px 1fr;min-height:100vh}
-.sidebar{background:#111827;color:#e5e7eb;padding:18px 12px}
-.brand{font-weight:700;font-size:18px;padding:6px 10px 18px}
+.sidebar{background:#0B2545;color:#e5e7eb;padding:18px 12px}
+.brand{font-weight:700;font-size:18px;padding:6px 10px 18px;display:flex;align-items:center;gap:10px}
+.brand img{border-radius:9px;flex:none}
 .sidebar nav a{display:block;color:#cbd5e1;text-decoration:none;padding:10px 12px;border-radius:10px;margin-bottom:4px}
-.sidebar nav a:hover,.sidebar nav a.active{background:#1f2937;color:#fff}
+.sidebar nav a:hover,.sidebar nav a.active{background:#134E4A;color:#fff}
 main{padding:16px 22px;min-width:0}
 .topbar h1{font-size:22px;margin:4px 0 12px}
 .notice{background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;padding:10px 14px;border-radius:12px;margin-bottom:14px;font-size:14px}
