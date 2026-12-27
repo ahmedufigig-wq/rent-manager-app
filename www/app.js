@@ -825,6 +825,10 @@ function contractFormView(id){
         <div><label>الصفة</label><select name="ownerCapacity">${['مالك','وكيل'].map(x => `<option ${((c.ownerCapacity ?? b0.ownerCapacity)===x)?'selected':''}>${x}</option>`).join('')}</select></div>
         ${inp('رقم الهوية','ownerId', c.ownerId ?? b0.ownerId ?? '')}
       </div>
+      <h4>تكوين العقار</h4>
+      <div class="form-grid">
+        ${inp('المكوّن (اكتبه كما تريد، مثال: غرفتان ومجلس)','composition', c.composition ?? '')}
+      </div>
       <h4>الطرف الثاني (المستأجر)</h4>
       <div class="form-grid">
         ${inp('الاسم','tenantName', c.tenantName ?? '', 'text', 'required')}
@@ -881,7 +885,8 @@ function contractHtml(c = {}){
     ? `${Number(c.prepaidAmount).toLocaleString('en-US')} ${curOf(c.currency)?.symbol || ''}` : '';
   const termsList = (Array.isArray(c.terms) && c.terms.length) ? c.terms : (b.terms || DEFAULT_TERMS);
   const terms = termsList.map((t, i) => `<p class="term"><span class="num">${i+1}-</span> ${esc(t)}</p>`).join('');
-  const unitTxt = has(u.number) ? `وحدة ${u.number} ${u.type}` : '';
+  const compTxt = has(c.composition) ? String(c.composition).trim() : (u.type || '');
+  const unitTxt = has(u.number) ? `وحدة ${u.number} ${compTxt}` : compTxt;
   return `<div class="paper">
     <div class="serial">${has(c.serial) ? esc(c.serial) : ''}</div>
     <div class="ttl"><span>عقد إتفاقية تأجير</span></div>
@@ -1175,7 +1180,7 @@ const forms = {
     if(!unit) return toast('اختر وحدة صالحة'), false;
     const rent = Number(d.rent) || 0;
     const data = {
-      unitId:d.unitId, street:(d.street||'').trim(), alley:(d.alley||'').trim(), purpose:(d.purpose||'').trim(),
+      unitId:d.unitId, composition:(d.composition||'').trim(), street:(d.street||'').trim(), alley:(d.alley||'').trim(), purpose:(d.purpose||'').trim(),
       ownerName:d.ownerName.trim(), ownerCapacity:d.ownerCapacity, ownerId:(d.ownerId||'').trim(),
       tenantName:d.tenantName.trim(), tenantPhone:(d.tenantPhone||'').replace(/\s/g,''), tenantId:(d.tenantId||'').trim(),
       gName:(d.gName||'').trim(), gPhone:(d.gPhone||'').replace(/\s/g,''), w1:(d.w1||'').trim(), w2:(d.w2||'').trim(),
