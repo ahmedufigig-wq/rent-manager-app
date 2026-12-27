@@ -3,7 +3,8 @@
   --paid:#16a34a; --near:#d97706; --late:#dc2626; --vacant:#94a3b8; --line:#e5e9f2;
 }
 *{box-sizing:border-box}
-body{margin:0;font-family:Tahoma,"Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:15px}
+html,body{font-family:"IBM Plex Sans Arabic",Tajawal,Tahoma,"Segoe UI",system-ui,sans-serif}
+body{margin:0;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.6;font-weight:400;font-variant-numeric:tabular-nums}
 code{background:#f3f4f6;padding:1px 5px;border-radius:6px;direction:ltr}
 
 #app{display:grid;grid-template-columns:230px 1fr;min-height:100vh}
@@ -166,3 +167,15 @@ body.big th,body.big td{font-size:16px}
 .terms-list li{margin-bottom:8px;line-height:1.9}
 .contact th{width:110px}
 .contact td{direction:ltr;text-align:right}
+
+/* ===== الخطوط: هرمية واضحة وأرقام متناسقة ===== */
+button,input,select,textarea{font-family:inherit}
+h1,h2,h3,h4{font-weight:700;letter-spacing:0;line-height:1.35}
+.topbar h1{font-size:20px;font-weight:700}
+.welcome h2{font-size:24px;font-weight:700}
+.auth h3{font-size:19px;font-weight:700}
+.muted,small{color:var(--muted);font-weight:400}
+.btn,.bottom-nav a,.quick-links a{font-weight:600}
+th{font-weight:600}
+td,th,.tile,.kpi,.money,.amount{font-variant-numeric:tabular-nums}
+[dir="ltr"]{unicode-bidi:isolate}
