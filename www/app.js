@@ -92,6 +92,62 @@ function printHtml(html){
 }
 window.addEventListener('afterprint', ()=>{ $('#print-area').innerHTML = ''; });
 
+/* ---------- PDF للعقد: يُرسم بنفس تنسيق الطباعة ثم يُقسَّم على صفحات A4 ---------- */
+async function contractPdf(c){
+  const host = document.createElement('div');
+  host.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;background:#f4e9cf';
+  host.innerHTML = `<div class="doc" style="width:794px">${contractHtml(c)}</div>`;
+  document.body.appendChild(host);
+  try{
+    await document.fonts.ready;
+    const paper = host.querySelector('.paper') || host;
+    const canvas = await html2canvas(paper, {scale:2, backgroundColor:'#f4e9cf', useCORS:true});
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF({unit:'mm', format:'a4', orientation:'portrait'});
+    const pageW = 210, pageH = 297;
+    const sliceH = Math.floor(canvas.width * pageH / pageW);
+    let y = 0, first = true;
+    while(y < canvas.height - 10){
+      const h = Math.min(sliceH, canvas.height - y);
+      const part = document.createElement('canvas');
+      part.width = canvas.width; part.height = h;
+      part.getContext('2d').drawImage(canvas, 0, y, canvas.width, h, 0, 0, canvas.width, h);
+      if(!first) pdf.addPage();
+      pdf.addImage(part.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, pageW, h * pageW / canvas.width);
+      first = false; y += h;
+    }
+    return pdf.output('blob');
+  } finally { host.remove(); }
+}
+async function shareContractPdf(id){
+  const c = db.contracts.find(x => x.id === id);
+  if(!c) return toast('لم يتم العثور على العقد');
+  toast('جاري تجهيز ملف PDF…');
+  let blob;
+  try{ blob = await contractPdf(c); }
+  catch(err){ return toast('تعذر إنشاء ملف PDF'); }
+  const name = `contract-${String(id).slice(0,8)}.pdf`;
+  const Cap = window.Capacitor;
+  try{
+    if(Cap && Cap.isNativePlatform && Cap.isNativePlatform()){
+      const b64 = await new Promise(res => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.readAsDataURL(blob); });
+      const written = await Cap.Plugins.Filesystem.writeFile({path:name, data:b64, directory:'CACHE', recursive:true});
+      await Cap.Plugins.Share.share({title:'عقد الإيجار', text:'عقد الإيجار للطباعة والتوقيع', files:[written.uri], dialogTitle:'إرسال العقد'});
+      return;
+    }
+    const file = new File([blob], name, {type:'application/pdf'});
+    if(navigator.canShare && navigator.canShare({files:[file]})){
+      await navigator.share({files:[file], title:'عقد الإيجار'});
+      return;
+    }
+  } catch(err){ if(err && err.name === 'AbortError') return; }
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url; link.download = name; document.body.appendChild(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  toast('تم تنزيل ملف PDF');
+}
+
 /* ---------- الحسابات والتخزين (Supabase) ---------- */
 const SUPA_URL = 'https://rhenbemtxldaamhpinzt.supabase.co';
 const SUPA_KEY = 'sb_publishable_MEcoiVWanPd7DnxJXA9FoA_vCifJyPK';
@@ -729,6 +785,7 @@ function vContracts(){
       <td><span class="badge b-${cls}">${labels[i.status]}</span></td>
       <td class="row-actions">
         <button class="btn sm ghost" data-act="printContract" data-id="${c.id}">طباعة</button>
+        <button class="btn sm" data-act="pdfContract" data-id="${c.id}">إرسال PDF</button>
         <button class="btn sm ghost" data-act="editContract" data-id="${c.id}">تعديل</button>
         <button class="btn sm ghost" data-act="extendContract" data-id="${c.id}">تمديد</button>
         <button class="btn sm danger" data-act="delContract" data-id="${c.id}">حذف</button></td></tr>`;
@@ -1224,6 +1281,7 @@ const actions = {
     const c = db.contracts.find(x => x.id === id);
     if(c) printHtml(contractHtml(c));
   },
+  pdfContract(id){ shareContractPdf(id); },
   printBlankContract(){
     printHtml(contractHtml({terms: []}));
   },
@@ -1318,7 +1376,7 @@ const actions = {
 };
 
 /* ---------- ربط الأحداث ---------- */
-const RENDER_ONLY = ['adminReload','adminSaveFee','adminExtend','adminStatus','adminDelete','toggleText','go','authMode','resendCode','closeModal','addBuilding','editBuilding','addUnit','newContract','cancelContract','printContract','printBlankContract','printContractDraft','printReceipt','exportCsv','exportBackup','copyReceipt','newContractFor','editContract','logout'];
+const RENDER_ONLY = ['pdfContract','adminReload','adminSaveFee','adminExtend','adminStatus','adminDelete','toggleText','go','authMode','resendCode','closeModal','addBuilding','editBuilding','addUnit','newContract','cancelContract','printContract','printBlankContract','printContractDraft','printReceipt','exportCsv','exportBackup','copyReceipt','newContractFor','editContract','logout'];
 document.addEventListener('click', e => {
   if(e.target.id === 'modal'){ closeModal(); return; }
   const el = e.target.closest('[data-act]');
