@@ -102,7 +102,7 @@ label{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
   .card{padding:14px}
   table{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch}
   .toolbar{flex-wrap:wrap}
-  .toolbar > *{flex:1 1 100%}
+  .toolbar > *{flex:1 1 auto;min-width:0}
 }
 
 @media print{

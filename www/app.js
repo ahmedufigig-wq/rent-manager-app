@@ -64,6 +64,7 @@ const money = (n,cur) => {
   const c = curOf(cur);
   return `${Number(n||0).toLocaleString('en-US',{maximumFractionDigits:2})} ${c ? c.symbol : (cur||'')}`;
 };
+const thousandsText = n => { const v = Number(n)||0; return (v >= 1000 && v % 1000 === 0) ? `${(v/1000).toLocaleString('en-US')} ألف` : v.toLocaleString('en-US'); };
 const remainderText = (x,cur) => x > 0 ? money(x,cur) : x < 0 ? `رصيد دائن ${money(-x,cur)}` : 'صفر (مسدد)';
 const fillTpl = (tpl,ctx) => String(tpl).replace(/\{(\w+)\}/g,(m,k)=> ctx[k]!==undefined ? ctx[k] : m);
 const waLink = (phone,msg) => { const d = String(phone||'').replace(/\D/g,''); return d ? `https://wa.me/${d}?text=${encodeURIComponent(msg)}` : null; };
@@ -123,22 +124,24 @@ async function contractPdf(c){
 async function shareContractPdf(id){
   const c = db.contracts.find(x => x.id === id);
   if(!c) return toast('لم يتم العثور على العقد');
+  return deliverPdf(c, `contract-${String(id).slice(0,8)}.pdf`, 'عقد الإيجار');
+}
+async function deliverPdf(c, name, title){
   toast('جاري تجهيز ملف PDF…');
   let blob;
   try{ blob = await contractPdf(c); }
   catch(err){ return toast('تعذر إنشاء ملف PDF'); }
-  const name = `contract-${String(id).slice(0,8)}.pdf`;
   const Cap = window.Capacitor;
   try{
     if(Cap && Cap.isNativePlatform && Cap.isNativePlatform()){
       const b64 = await new Promise(res => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.readAsDataURL(blob); });
       const written = await Cap.Plugins.Filesystem.writeFile({path:name, data:b64, directory:'CACHE', recursive:true});
-      await Cap.Plugins.Share.share({title:'عقد الإيجار', text:'عقد الإيجار للطباعة والتوقيع', files:[written.uri], dialogTitle:'إرسال العقد'});
+      await Cap.Plugins.Share.share({title, text:title + ' للطباعة والتوقيع', files:[written.uri], dialogTitle:'إرسال'});
       return;
     }
     const file = new File([blob], name, {type:'application/pdf'});
     if(navigator.canShare && navigator.canShare({files:[file]})){
-      await navigator.share({files:[file], title:'عقد الإيجار'});
+      await navigator.share({files:[file], title});
       return;
     }
   } catch(err){ if(err && err.name === 'AbortError') return; }
@@ -196,11 +199,29 @@ function normalize(o){
 
 const isActive = () => !!me && me.status === 'active' && !!me.fee_paid_until && me.fee_paid_until >= todayStr();
 
+let payInfo = { name: APP_INFO.owner, wallet: APP_INFO.phone };
 async function loadProfile(){
   const { data, error } = await sb.from('profiles').select('*').eq('id', userId).maybeSingle();
   if(error) throw error;
   me = data;
+  try{
+    const { data: s } = await sb.from('app_settings').select('value').eq('key', 'payment').maybeSingle();
+    if(s && s.value) payInfo = { name: s.value.name || APP_INFO.owner, wallet: s.value.wallet || APP_INFO.phone };
+  }catch(e){}
 }
+const payBox = () => `<div class="pay-box">
+  <div><span class="muted">الاسم</span><b>${esc(payInfo.name)}</b></div>
+  <div><span class="muted">رقم المحفظة</span><b dir="ltr">${esc(payInfo.wallet)}</b></div>
+</div>`;
+/* تحديث الوصول عند العودة للتطبيق: الحساب المنتهي يُحجب دون إعادة تشغيل */
+async function refreshAccess(){
+  if(!session || !userId || ui.recovery) return;
+  const was = isActive();
+  try{ await loadProfile(); }catch(e){ return; }
+  if(was !== isActive()) render();
+}
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') refreshAccess(); });
+setInterval(refreshAccess, 10 * 60 * 1000);
 async function loadDb(){
   const { data, error } = await sb.from('user_data').select('data')
     .eq('owner_id', userId).eq('kind', 'db').eq('id', 'main').maybeSingle();
@@ -392,6 +413,15 @@ async function adminRpc(name, args, okMsg){
   await loadAdminRows();
 }
 
+function adminPayForm(){
+  return `<div class="card"><h3>بيانات دفع الاشتراك</h3>
+    <p class="muted">هذه البيانات تظهر للعملاء عند انتهاء الاشتراك وفي الإعدادات.</p>
+    <form data-form="payment">
+      <div><label>الاسم الكامل</label><input name="name" required value="${esc(payInfo.name)}"></div>
+      <div style="margin-top:10px"><label>رقم المحفظة</label><input name="wallet" required dir="ltr" inputmode="numeric" value="${esc(payInfo.wallet)}"></div>
+      <div class="toolbar" style="margin-top:12px"><button class="btn">حفظ بيانات الدفع</button></div>
+    </form></div>`;
+}
 function adminView(){
   if(ui.admin.loading && !ui.admin.rows) return '<div class="card muted">جاري التحميل…</div>';
   const rows = ui.admin.rows || [];
@@ -418,6 +448,7 @@ function adminView(){
       </div></div>`;
   }).join('');
   return `
+    ${adminPayForm()}
     <div class="tiles">
       <div class="card"><div class="muted">إجمالي الحسابات</div><div class="kpi-num">${rows.length}</div></div>
       <div class="card"><div class="muted">فعّالة</div><div class="kpi-num ok">${count(p => p.status==='active' && p.fee_paid_until && p.fee_paid_until >= today)}</div></div>
@@ -526,8 +557,9 @@ function blockedView(){
   return `<div class="card auth">
     <h3>لا يمكن استخدام التطبيق الآن</h3>
     <p>${why}</p>
-    <p class="muted">للمتابعة تواصل مع المطور لسداد الرسوم وتفعيل الحساب. بياناتك محفوظة ولن تُحذف.</p>
-    <div class="toolbar"><button class="btn ghost" data-act="logout">تسجيل الخروج</button></div>
+    <p class="muted">للمتابعة حوّل قيمة الاشتراك إلى المحفظة التالية، ثم أرسل إشعار الدفع للمطور لتفعيل الحساب. بياناتك محفوظة ولن تُحذف.</p>
+    ${payBox()}
+    <div class="toolbar"><button class="btn" data-act="copyWallet">نسخ رقم المحفظة</button><button class="btn ghost" data-act="logout">تسجيل الخروج</button></div>
   </div>`;
 }
 
@@ -733,10 +765,25 @@ function vBuildings(){
         ${us.map(u => `<tr><td>${esc(u.number)}</td><td>${esc(u.type)}</td><td>${esc(u.purpose)}</td>
           <td><button class="btn sm danger" data-act="delUnit" data-id="${u.id}">حذف</button></td></tr>`).join('')
           || '<tr><td colspan="4" class="muted">لا توجد وحدات</td></tr>'}
-      </table></div></div>`;
+      </table></div>
+      <h4 style="margin:12px 0 6px">المستأجرون في هذه العمارة</h4>${tenantsTable(b.id)}</div>`;
   }).join('');
   return `<div class="toolbar"><button class="btn" data-act="addBuilding">+ عمارة جديدة</button></div>
     ${cards || '<div class="card muted">لا توجد عماير بعد. أضف عمارة باسمها ثم أضف وحداتها.</div>'}`;
+}
+function tenantsTable(bid){
+  const unitIds = db.units.filter(u => u.buildingId === bid).map(u => u.id);
+  const list = db.contracts.filter(c => unitIds.includes(c.unitId));
+  if(!list.length) return '<p class="muted">لا يوجد مستأجرون في هذه العمارة بعد.</p>';
+  const lbl = {paid:'مدفوع', near:'قريب الاستحقاق', late:'متأخر', upcoming:'عقد قادم', ended:'منتهي'};
+  return `<div class="scroll"><table>
+    <tr><th>المستأجر</th><th>الجوال</th><th>الوحدة</th><th>الإيجار</th><th>الحالة</th></tr>
+    ${list.map(c => {
+      const u = db.units.find(x => x.id === c.unitId) || {};
+      const st = contractInfo(c).status;
+      return `<tr><td>${esc(c.tenantName)}</td><td dir="ltr">${esc(c.tenantPhone)}</td><td>${esc(u.number)}</td>
+        <td>${money(c.rent,c.currency)}</td><td>${lbl[st] || ''}</td></tr>`;
+    }).join('')}</table></div>`;
 }
 function buildingFormHtml(b = {}){
   const terms = (b.terms || DEFAULT_TERMS).join('\n');
@@ -760,7 +807,7 @@ function unitFormHtml(bid){
     <input type="hidden" name="buildingId" value="${esc(bid)}">
     <div class="form-grid">
       <div><label>رقم الوحدة</label><input name="number" required></div>
-      <div><label>النوع</label><select name="type">${UNIT_TYPES.map(x => `<option>${x}</option>`).join('')}</select></div>
+      <div><label>النوع (اختياري)</label><input name="type" list="typeList" placeholder="شقة، محل، منزل، أو اكتب ما تريد"><datalist id="typeList">${UNIT_TYPES.map(x => `<option value="${esc(x)}">`).join('')}</datalist></div>
       <div><label>الغرض</label><input name="purpose" value="سكن"></div>
       <div><label>عدد الغرف والمرافق</label><input name="layout" list="layoutList" placeholder="مثال: غرفتين ومجلس"><datalist id="layoutList">${LAYOUT_PRESETS.map(x => `<option value="${esc(x)}">`).join('')}</datalist></div>
     </div>
@@ -771,7 +818,8 @@ function unitFormHtml(bid){
 /* ----- العقود ----- */
 function vContracts(){
   const top = `<div class="toolbar"><button class="btn" data-act="newContract">+ عقد جديد</button>
-    <button class="btn ghost" data-act="printBlankContract">طباعة نموذج عقد فارغ للتعبئة اليدوية</button></div>`;
+    <button class="btn ghost" data-act="printBlankContract">طباعة نموذج عقد فارغ</button>
+    <button class="btn ghost" data-act="pdfBlank">عقد فارغ PDF</button></div>`;
   if(!db.contracts.length) return top + `<div class="card muted">لا توجد عقود بعد.</div>`;
   const labels = {paid:'مدفوع', near:'قريب الاستحقاق', late:'متأخر', upcoming:'عقد قادم', ended:'منتهي'};
   const rows = db.contracts.slice().reverse().map(c => {
@@ -781,7 +829,7 @@ function vContracts(){
     const cls = i.status === 'upcoming' || i.status === 'ended' ? 'vacant' : i.status;
     return `<tr>
       <td>${esc(c.serial)}</td><td>${esc(c.tenantName)}</td><td>${esc(c.tenantPhone)}</td>
-      <td>${esc(b.name)} — ${esc(u.number)} (${esc(u.type)})</td>
+      <td>${esc(b.name)} — ${esc(u.number)} ${u.type ? '(' + esc(u.type) + ')' : ''}</td>
       <td>${money(c.rent,c.currency)}</td>
       <td>${fmtDate(c.startDate)} → ${fmtDate(i.end)}</td>
       <td><span class="badge b-${cls}">${labels[i.status]}</span></td>
@@ -804,7 +852,7 @@ function contractFormView(id){
   const b0 = db.buildings.find(x => x.id === u0.buildingId) || {};
   const unitOpts = db.units.map(u => {
     const b = db.buildings.find(x => x.id === u.buildingId) || {};
-    return `<option value="${u.id}" ${preferred===u.id?'selected':''}>${esc(b.name)} — وحدة ${esc(u.number)} (${esc(u.type)})</option>`;
+    return `<option value="${u.id}" ${preferred===u.id?'selected':''}>${esc(b.name)} — وحدة ${esc(u.number)} ${u.type ? '(' + esc(u.type) + ')' : ''}</option>`;
   }).join('');
   const curOpts = db.currencies.map(x => `<option value="${x.code}" ${(c.currency||db.currencies[0].code)===x.code?'selected':''}>${esc(x.name)} (${esc(x.code)})</option>`).join('');
   const inp = (label,name,val='',type='text',extra='') =>
@@ -829,7 +877,7 @@ function contractFormView(id){
       </div>
       <h4>تكوين العقار</h4>
       <div class="form-grid">
-        <div><label>عدد الغرف والمرافق (اكتب ما تريد)</label><input name="composition" list="compList" value="${esc(c.composition ?? u0.layout ?? '')}" placeholder="مثال: غرفتين ومجلس"><datalist id="compList">${LAYOUT_PRESETS.map(x => `<option value="${esc(x)}">`).join('')}</datalist></div>
+        <div><label>وصف العين (اكتبه يدوياً)</label><input name="composition" value="${esc(c.composition ?? u0.layout ?? '')}" placeholder="مثال: منزل مكون من غرفتين ومجلس، أو محل تجاري"></div>
       </div>
       <h4>الطرف الثاني (المستأجر)</h4>
       <div class="form-grid">
@@ -882,12 +930,12 @@ function contractHtml(c = {}){
   const ed = sd && has(c.months) ? endDate(sd, Number(c.months)) : '';
   const cd = parts(c.createdAt), sdP = parts(sd), edP = parts(ed);
   const cur = has(c.currency) ? (curOf(c.currency)?.name || c.currency) : '';
-  const rent = has(c.rent) ? Number(c.rent).toLocaleString('en-US') : '';
+  const rent = has(c.rent) ? thousandsText(c.rent) : '';
   const prepaid = Number(c.prepaidAmount) > 0
-    ? `${Number(c.prepaidAmount).toLocaleString('en-US')} ${curOf(c.currency)?.symbol || ''}` : '';
+    ? `${thousandsText(c.prepaidAmount)} ${curOf(c.currency)?.name || ''}` : '';
   const termsList = (Array.isArray(c.terms) && c.terms.length) ? c.terms : (b.terms || DEFAULT_TERMS);
   const terms = termsList.map((t, i) => `<p class="term"><span class="num">${i+1}-</span> ${esc(t)}</p>`).join('');
-  const compTxt = has(c.composition) ? String(c.composition).trim() : (has(u.layout) ? String(u.layout).trim() : (u.type || ''));
+  const compTxt = has(c.composition) ? String(c.composition).trim() : (has(u.layout) ? String(u.layout).trim() : '');
   const unitTxt = has(u.number) ? `وحدة ${u.number} ${compTxt}` : compTxt;
   return `<div class="paper">
     <div class="serial">${has(c.serial) ? esc(c.serial) : ''}</div>
@@ -922,7 +970,7 @@ function ctxFor(c, extra = {}){
   const b = db.buildings.find(x => x.id === u.buildingId) || {};
   const amount = i.owed > 0 ? i.owed : Number(c.rent);
   return {
-    tenant:c.tenantName, unit:`${u.number} (${u.type})`, building:b.name,
+    tenant:c.tenantName, unit:`${u.number}${u.type ? ' (' + u.type + ')' : ''}`, building:b.name,
     amount:money(amount,c.currency), date:i.nextDue ? fmtDate(i.nextDue) : '—',
     month:monthLabel(curMonth()), serial:c.serial, remainder:remainderText(i.owed,c.currency),
     ...extra
@@ -936,7 +984,7 @@ function receiptHtml(r){
     <h2 style="text-align:center;text-decoration:underline">وصل استلام إيجار</h2>
     <div style="display:flex;justify-content:space-between"><div>رقم الوصل: <b>${esc(r.serial)}</b></div><div>التاريخ: ${fmtDate(r.date)}</div></div>
     <p>استلمنا من السيد/ة <b>${esc(c.tenantName)}</b> مبلغاً وقدره <b>${money(r.amount,r.currency)}</b>.</p>
-    <p>عن إيجار شهر <b>${monthLabel(r.month)}</b> للوحدة <b>${esc(u.number)} (${esc(u.type)})</b> في <b>${esc(b.name)}</b>.</p>
+    <p>عن إيجار شهر <b>${monthLabel(r.month)}</b> للوحدة <b>${esc(u.number)} ${u.type ? '(' + esc(u.type) + ')' : ''}</b> في <b>${esc(b.name)}</b>.</p>
     <p>طريقة الدفع: ${esc(r.method)}${r.note ? ' — ' + esc(r.note) : ''}</p>
     <p>المتبقي بعد هذا الدفع: <b>${remainderText(r.remainder,r.currency)}</b></p>
     <div class="sign-row"><div>توقيع المستلم<br>..............</div><div>الختم</div></div>
@@ -1005,7 +1053,7 @@ function vReceipts(){
       <div class="form-grid">
         <div><label>العمارة</label><select name="buildingId" id="blBuilding">${db.buildings.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('')}</select></div>
         <div><label>الوحدة (اختياري)</label><select name="unitId"><option value="">عامة للعمارة</option>
-          ${db.units.map(u => `<option value="${u.id}">${esc(u.number)} (${esc(u.type)})</option>`).join('')}</select></div>
+          ${db.units.map(u => `<option value="${u.id}">${esc(u.number)} ${u.type ? '(' + esc(u.type) + ')' : ''}</option>`).join('')}</select></div>
         <div><label>النوع</label><select name="kind">${BILL_KINDS.map(k => `<option>${k}</option>`).join('')}</select></div>
         <div><label>المبلغ</label><input type="number" min="0" step="any" name="amount" required></div>
         <div><label>العملة</label><select name="currency">${db.currencies.map(c => `<option value="${c.code}">${esc(c.name)}</option>`).join('')}</select></div>
@@ -1091,10 +1139,7 @@ function vSettings(){
   <div class="card">
     <h3>دفع الاشتراك الشهري</h3>
     <p class="muted">حوّل قيمة الاشتراك إلى المحفظة التالية، ثم أرسل إشعار الدفع للمطور.</p>
-    <div class="pay-box">
-      <div><span class="muted">الاسم</span><b>${esc(APP_INFO.owner)}</b></div>
-      <div><span class="muted">رقم المحفظة</span><b dir="ltr">${esc(APP_INFO.phone)}</b></div>
-    </div>
+    ${payBox()}
     <div class="toolbar" style="margin-top:10px"><button class="btn" data-act="copyWallet">نسخ رقم المحفظة</button></div>
   </div>
   <div class="card">
@@ -1181,6 +1226,15 @@ const forms = {
     if(d.id){ Object.assign(db.buildings.find(b => b.id === d.id), data); }
     else db.buildings.push({id:uid('b'), ...data});
     return true;
+  },
+  async payment(d){
+    const value = { name: (d.name||'').trim(), wallet: (d.wallet||'').trim() };
+    if(!value.name || !value.wallet) { toast('أدخل الاسم ورقم المحفظة'); return false; }
+    const { error } = await sb.from('app_settings').upsert({ key:'payment', value, updated_at: new Date().toISOString() });
+    if(error) { toast(error.message); return false; }
+    payInfo = value;
+    toast('تم حفظ بيانات الدفع');
+    return false;
   },
   unit(d){
     db.units.push({id:uid('u'), buildingId:d.buildingId, number:d.number.trim(), type:d.type, purpose:(d.purpose||'').trim(), layout:(d.layout||'').trim()});
@@ -1298,7 +1352,8 @@ const actions = {
     if(c) printHtml(contractHtml(c));
   },
   pdfContract(id){ shareContractPdf(id); },
-  copyWallet(){ navigator.clipboard?.writeText(APP_INFO.phone).then(()=>toast('تم نسخ رقم المحفظة'), ()=>toast('تعذر النسخ')); },
+  pdfBlank(){ deliverPdf({terms:[]}, 'contract-blank.pdf', 'نموذج عقد فارغ'); },
+  copyWallet(){ navigator.clipboard?.writeText(payInfo.wallet).then(()=>toast('تم نسخ رقم المحفظة'), ()=>toast('تعذر النسخ')); },
   printBlankContract(){
     printHtml(contractHtml({terms: []}));
   },
@@ -1393,7 +1448,7 @@ const actions = {
 };
 
 /* ---------- ربط الأحداث ---------- */
-const RENDER_ONLY = ['copyWallet','pdfContract','adminReload','adminSaveFee','adminExtend','adminStatus','adminDelete','toggleText','go','authMode','resendCode','closeModal','addBuilding','editBuilding','addUnit','newContract','cancelContract','printContract','printBlankContract','printContractDraft','printReceipt','exportCsv','exportBackup','copyReceipt','newContractFor','editContract','logout'];
+const RENDER_ONLY = ['copyWallet','pdfContract','pdfBlank','adminReload','adminSaveFee','adminExtend','adminStatus','adminDelete','toggleText','go','authMode','resendCode','closeModal','addBuilding','editBuilding','addUnit','newContract','cancelContract','printContract','printBlankContract','printContractDraft','printReceipt','exportCsv','exportBackup','copyReceipt','newContractFor','editContract','logout'];
 document.addEventListener('click', e => {
   if(e.target.id === 'modal'){ closeModal(); return; }
   const el = e.target.closest('[data-act]');
