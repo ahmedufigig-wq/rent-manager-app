@@ -877,7 +877,7 @@ function contractFormView(id){
       </div>
       <h4>تكوين العقار</h4>
       <div class="form-grid">
-        <div><label>وصف العين (اكتبه يدوياً)</label><input name="composition" value="${esc(c.composition ?? u0.layout ?? '')}" placeholder="مثال: منزل مكون من غرفتين ومجلس، أو محل تجاري"></div>
+        <div><label>عدد الغرف والمرافق (اكتب ما تريد)</label><input name="composition" list="compList" value="${esc(c.composition ?? u0.layout ?? '')}" placeholder="مثال: غرفتين ومجلس"><datalist id="compList">${LAYOUT_PRESETS.map(x => `<option value="${esc(x)}">`).join('')}</datalist></div>
       </div>
       <h4>الطرف الثاني (المستأجر)</h4>
       <div class="form-grid">
@@ -935,7 +935,7 @@ function contractHtml(c = {}){
     ? `${thousandsText(c.prepaidAmount)} ${curOf(c.currency)?.name || ''}` : '';
   const termsList = (Array.isArray(c.terms) && c.terms.length) ? c.terms : (b.terms || DEFAULT_TERMS);
   const terms = termsList.map((t, i) => `<p class="term"><span class="num">${i+1}-</span> ${esc(t)}</p>`).join('');
-  const compTxt = has(c.composition) ? String(c.composition).trim() : (has(u.layout) ? String(u.layout).trim() : '');
+  const compTxt = has(c.composition) ? String(c.composition).trim() : (has(u.layout) ? String(u.layout).trim() : (u.type || ''));
   const unitTxt = has(u.number) ? `وحدة ${u.number} ${compTxt}` : compTxt;
   return `<div class="paper">
     <div class="serial">${has(c.serial) ? esc(c.serial) : ''}</div>
