@@ -9,6 +9,7 @@ const MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','
 const METHODS = ['نقد','حوالة','محفظة إلكترونية'];
 const BILL_KINDS = ['كهرباء','ماء','صيانة','مصروف عام'];
 const UNIT_TYPES = ['شقة','غرفة','مجلس','متجر','أخرى'];
+const LAYOUT_PRESETS = ['غرفة ومجلس','غرفتين ومجلس','ثلاث غرف ومجلس','أربع غرف ومجلس','غرفتين وصالة','محل تجاري','مخزن'];
 const STATUS = {
   paid:{label:'مدفوع', cls:'paid'},
   near:{label:'قريب الاستحقاق', cls:'near'},
@@ -761,6 +762,7 @@ function unitFormHtml(bid){
       <div><label>رقم الوحدة</label><input name="number" required></div>
       <div><label>النوع</label><select name="type">${UNIT_TYPES.map(x => `<option>${x}</option>`).join('')}</select></div>
       <div><label>الغرض</label><input name="purpose" value="سكن"></div>
+      <div><label>عدد الغرف والمرافق</label><input name="layout" list="layoutList" placeholder="مثال: غرفتين ومجلس"><datalist id="layoutList">${LAYOUT_PRESETS.map(x => `<option value="${esc(x)}">`).join('')}</datalist></div>
     </div>
     <div class="toolbar" style="margin-top:12px"><button class="btn">إضافة الوحدة</button><button type="button" class="btn ghost" data-act="closeModal">إلغاء</button></div>
   </form>`;
@@ -827,7 +829,7 @@ function contractFormView(id){
       </div>
       <h4>تكوين العقار</h4>
       <div class="form-grid">
-        ${inp('المكوّن (اكتبه كما تريد، مثال: غرفتان ومجلس)','composition', c.composition ?? '')}
+        <div><label>عدد الغرف والمرافق (اكتب ما تريد)</label><input name="composition" list="compList" value="${esc(c.composition ?? u0.layout ?? '')}" placeholder="مثال: غرفتين ومجلس"><datalist id="compList">${LAYOUT_PRESETS.map(x => `<option value="${esc(x)}">`).join('')}</datalist></div>
       </div>
       <h4>الطرف الثاني (المستأجر)</h4>
       <div class="form-grid">
@@ -885,7 +887,7 @@ function contractHtml(c = {}){
     ? `${Number(c.prepaidAmount).toLocaleString('en-US')} ${curOf(c.currency)?.symbol || ''}` : '';
   const termsList = (Array.isArray(c.terms) && c.terms.length) ? c.terms : (b.terms || DEFAULT_TERMS);
   const terms = termsList.map((t, i) => `<p class="term"><span class="num">${i+1}-</span> ${esc(t)}</p>`).join('');
-  const compTxt = has(c.composition) ? String(c.composition).trim() : (u.type || '');
+  const compTxt = has(c.composition) ? String(c.composition).trim() : (has(u.layout) ? String(u.layout).trim() : (u.type || ''));
   const unitTxt = has(u.number) ? `وحدة ${u.number} ${compTxt}` : compTxt;
   return `<div class="paper">
     <div class="serial">${has(c.serial) ? esc(c.serial) : ''}</div>
@@ -1087,6 +1089,15 @@ function vSettings(){
     ${isAdmin() ? '<a href="#/admin">لوحة المدير</a>' : ''}
   </div>
   <div class="card">
+    <h3>دفع الاشتراك الشهري</h3>
+    <p class="muted">حوّل قيمة الاشتراك إلى المحفظة التالية، ثم أرسل إشعار الدفع للمطور.</p>
+    <div class="pay-box">
+      <div><span class="muted">الاسم</span><b>${esc(APP_INFO.owner)}</b></div>
+      <div><span class="muted">رقم المحفظة</span><b dir="ltr">${esc(APP_INFO.phone)}</b></div>
+    </div>
+    <div class="toolbar" style="margin-top:10px"><button class="btn" data-act="copyWallet">نسخ رقم المحفظة</button></div>
+  </div>
+  <div class="card">
     <h3>الحساب</h3>
     <p>أنت مسجّل الدخول باسم: <b>${esc(session)}</b></p>
     <div class="toolbar"><button class="btn danger" data-act="logout">تسجيل الخروج</button></div>
@@ -1172,7 +1183,7 @@ const forms = {
     return true;
   },
   unit(d){
-    db.units.push({id:uid('u'), buildingId:d.buildingId, number:d.number.trim(), type:d.type, purpose:(d.purpose||'').trim()});
+    db.units.push({id:uid('u'), buildingId:d.buildingId, number:d.number.trim(), type:d.type, purpose:(d.purpose||'').trim(), layout:(d.layout||'').trim()});
     return true;
   },
   contract(d){
@@ -1287,6 +1298,7 @@ const actions = {
     if(c) printHtml(contractHtml(c));
   },
   pdfContract(id){ shareContractPdf(id); },
+  copyWallet(){ navigator.clipboard?.writeText(APP_INFO.phone).then(()=>toast('تم نسخ رقم المحفظة'), ()=>toast('تعذر النسخ')); },
   printBlankContract(){
     printHtml(contractHtml({terms: []}));
   },
@@ -1381,7 +1393,7 @@ const actions = {
 };
 
 /* ---------- ربط الأحداث ---------- */
-const RENDER_ONLY = ['pdfContract','adminReload','adminSaveFee','adminExtend','adminStatus','adminDelete','toggleText','go','authMode','resendCode','closeModal','addBuilding','editBuilding','addUnit','newContract','cancelContract','printContract','printBlankContract','printContractDraft','printReceipt','exportCsv','exportBackup','copyReceipt','newContractFor','editContract','logout'];
+const RENDER_ONLY = ['copyWallet','pdfContract','adminReload','adminSaveFee','adminExtend','adminStatus','adminDelete','toggleText','go','authMode','resendCode','closeModal','addBuilding','editBuilding','addUnit','newContract','cancelContract','printContract','printBlankContract','printContractDraft','printReceipt','exportCsv','exportBackup','copyReceipt','newContractFor','editContract','logout'];
 document.addEventListener('click', e => {
   if(e.target.id === 'modal'){ closeModal(); return; }
   const el = e.target.closest('[data-act]');
