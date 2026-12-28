@@ -64,7 +64,14 @@ const money = (n,cur) => {
   const c = curOf(cur);
   return `${Number(n||0).toLocaleString('en-US',{maximumFractionDigits:2})} ${c ? c.symbol : (cur||'')}`;
 };
-const thousandsText = n => { const v = Number(n)||0; return (v >= 1000 && v % 1000 === 0) ? `${(v/1000).toLocaleString('en-US')} ألف` : v.toLocaleString('en-US'); };
+const thousandsText = (n, cur) => {
+  const v = Number(n) || 0;
+  if(cur === 'YER' && v > 0) return `${(v >= 1000 ? v / 1000 : v).toLocaleString('en-US', {maximumFractionDigits:2})} ألف`;
+  return (v >= 1000 && v % 1000 === 0) ? `${(v/1000).toLocaleString('en-US')} ألف` : v.toLocaleString('en-US');
+};
+const rentText = c => c.currency === 'YER'
+  ? `${thousandsText(c.rent, 'YER')} ${curOf('YER')?.name || ''}`
+  : money(c.rent, c.currency);
 const remainderText = (x,cur) => x > 0 ? money(x,cur) : x < 0 ? `رصيد دائن ${money(-x,cur)}` : 'صفر (مسدد)';
 const fillTpl = (tpl,ctx) => String(tpl).replace(/\{(\w+)\}/g,(m,k)=> ctx[k]!==undefined ? ctx[k] : m);
 const waLink = (phone,msg) => { const d = String(phone||'').replace(/\D/g,''); return d ? `https://wa.me/${d}?text=${encodeURIComponent(msg)}` : null; };
@@ -822,27 +829,29 @@ function vContracts(){
     <button class="btn ghost" data-act="pdfBlank">عقد فارغ PDF</button></div>`;
   if(!db.contracts.length) return top + `<div class="card muted">لا توجد عقود بعد.</div>`;
   const labels = {paid:'مدفوع', near:'قريب الاستحقاق', late:'متأخر', upcoming:'عقد قادم', ended:'منتهي'};
-  const rows = db.contracts.slice().reverse().map(c => {
+  const cards = db.contracts.slice().reverse().map(c => {
     const u = db.units.find(x => x.id === c.unitId) || {};
     const b = db.buildings.find(x => x.id === u.buildingId) || {};
     const i = contractInfo(c);
     const cls = i.status === 'upcoming' || i.status === 'ended' ? 'vacant' : i.status;
-    return `<tr>
-      <td>${esc(c.serial)}</td><td>${esc(c.tenantName)}</td><td>${esc(c.tenantPhone)}</td>
-      <td>${esc(b.name)} — ${esc(u.number)} ${u.type ? '(' + esc(u.type) + ')' : ''}</td>
-      <td>${money(c.rent,c.currency)}</td>
-      <td>${fmtDate(c.startDate)} → ${fmtDate(i.end)}</td>
-      <td><span class="badge b-${cls}">${labels[i.status]}</span></td>
-      <td class="row-actions">
+    return `<div class="card contract-card">
+      <div class="admin-head"><b>${esc(c.tenantName)}</b><span class="badge b-${cls}">${labels[i.status]}</span></div>
+      <div class="muted">${esc(c.serial)} · ${esc(b.name)} — ${esc(u.number)}${u.type ? ' (' + esc(u.type) + ')' : ''}</div>
+      <div class="contract-meta">
+        <span>الإيجار: <b>${rentText(c)}</b></span>
+        <span>المدة: ${fmtDate(c.startDate)} → ${fmtDate(i.end)}</span>
+        <span dir="ltr">${esc(c.tenantPhone)}</span>
+      </div>
+      <div class="btn-row">
         <button class="btn sm ghost" data-act="printContract" data-id="${c.id}">طباعة</button>
         <button class="btn sm" data-act="pdfContract" data-id="${c.id}">إرسال PDF</button>
         <button class="btn sm ghost" data-act="editContract" data-id="${c.id}">تعديل</button>
         <button class="btn sm ghost" data-act="extendContract" data-id="${c.id}">تمديد</button>
-        <button class="btn sm danger" data-act="delContract" data-id="${c.id}">حذف</button></td></tr>`;
+        <button class="btn sm danger" data-act="delContract" data-id="${c.id}">حذف</button>
+      </div>
+    </div>`;
   }).join('');
-  return top + `<div class="card scroll"><table>
-      <tr><th>الرقم</th><th>المستأجر</th><th>الجوال</th><th>العين</th><th>الإيجار</th><th>المدة</th><th>الحالة</th><th></th></tr>
-      ${rows}</table></div>`;
+  return top + cards;
 }
 function contractFormView(id){
   const isNew = id === 'new';
@@ -930,9 +939,9 @@ function contractHtml(c = {}){
   const ed = sd && has(c.months) ? endDate(sd, Number(c.months)) : '';
   const cd = parts(c.createdAt), sdP = parts(sd), edP = parts(ed);
   const cur = has(c.currency) ? (curOf(c.currency)?.name || c.currency) : '';
-  const rent = has(c.rent) ? thousandsText(c.rent) : '';
+  const rent = has(c.rent) ? thousandsText(c.rent, c.currency) : '';
   const prepaid = Number(c.prepaidAmount) > 0
-    ? `${thousandsText(c.prepaidAmount)} ${curOf(c.currency)?.name || ''}` : '';
+    ? `${thousandsText(c.prepaidAmount, c.currency)} ${curOf(c.currency)?.name || ''}` : '';
   const termsList = (Array.isArray(c.terms) && c.terms.length) ? c.terms : (b.terms || DEFAULT_TERMS);
   const terms = termsList.map((t, i) => `<p class="term"><span class="num">${i+1}-</span> ${esc(t)}</p>`).join('');
   const compTxt = has(c.composition) ? String(c.composition).trim() : (has(u.layout) ? String(u.layout).trim() : (u.type || ''));

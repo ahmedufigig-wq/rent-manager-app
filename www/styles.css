@@ -189,3 +189,9 @@ td,th,.tile,.kpi,.money,.amount{font-variant-numeric:tabular-nums}
 
 .pay-box{display:grid;gap:8px;background:#f0fdfa;border:1px solid #99f6e4;border-radius:12px;padding:12px}
 .pay-box > div{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+
+/* ===== بطاقات العقود: الأزرار تحت البطاقة في صف واحد ===== */
+.contract-card{display:grid;gap:8px}
+.contract-meta{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px}
+.btn-row{display:flex;flex-direction:row;flex-wrap:nowrap;gap:6px;margin-top:4px}
+.btn-row .btn{flex:1 1 0;min-width:0;padding:8px 2px;font-size:12px;white-space:nowrap}
