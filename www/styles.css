@@ -135,18 +135,18 @@ input,select,textarea,button{max-width:100%}
 .auth .card p{margin:6px 0}
 
 /* ===== نموذج العقد الورقي: بدون مربعات، خط كوفي، خلفية سمني ===== */
-.paper{font-family:"Noto Kufi Arabic",Tahoma,sans-serif;background:#f4e9cf;color:#1d1d1d;direction:rtl;font-size:13.5px;line-height:2.1;padding:16mm;box-sizing:border-box;min-height:297mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.paper{font-family:"Noto Kufi Arabic",Tahoma,sans-serif;font-weight:700;background:#f4e9cf;color:#141414;direction:rtl;font-size:14px;line-height:1.85;text-align:right;padding:16mm;box-sizing:border-box;min-height:297mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .paper .serial{font-size:11px;text-align:left;direction:ltr;min-height:1em}
 .paper .ttl{text-align:center;font-weight:700;font-size:18px;text-decoration:underline;margin:4px 0 12px}
-.paper .row{margin:0;text-align:justify}
-.paper .ln{display:inline-block;min-width:80px;border-bottom:1px dotted #555;padding:0 4px;text-align:center}
-.paper .term{margin:0 0 2px;padding-right:6px;text-align:justify}
+.paper .row{margin:0;text-align:right;word-spacing:0}
+.paper .ln{display:inline-block;min-width:28px;font-weight:700;border-bottom:1px dotted #555;padding:0 3px;text-align:center}
+.paper .term{margin:0 0 2px;padding-right:6px;text-align:right;word-spacing:0}
 .paper .num{display:inline-block;min-width:24px;font-weight:700}
 .paper .center{text-align:center}
 .paper .end{margin:12px 0 6px;font-weight:700}
 .paper .sec-h{text-align:center;font-weight:700;font-size:15px;text-decoration:underline;margin:12px 0 4px}
 .paper .sigs{display:grid;grid-template-columns:1fr 1fr;gap:18px 24px;margin-top:16px;line-height:2.4}
-.paper .sig{display:inline-block;min-width:120px;border-bottom:1px dotted #555;height:1.1em;vertical-align:bottom}
+.paper .sig{display:inline-block;min-width:100px;border-bottom:1px dotted #555;height:1.1em;vertical-align:bottom}
 @media print{
   @page{size:A4;margin:0}
   .paper{min-height:0;height:auto}
